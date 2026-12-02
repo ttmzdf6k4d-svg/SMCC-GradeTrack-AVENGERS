@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AcademicYear extends Model
 {
@@ -22,5 +23,13 @@ class AcademicYear extends Model
             'end_date' => 'date',
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Get all grading periods under this academic year.
+     */
+    public function gradingPeriods(): HasMany
+    {
+        return $this->hasMany(GradingPeriod::class);
     }
 }
