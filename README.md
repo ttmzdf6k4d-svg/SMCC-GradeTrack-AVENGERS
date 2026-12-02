@@ -1,66 +1,198 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+# SMCC GradeTrack
 
-## About Laravel
+**A Web-Based Senior High School Grade Tracking and Submission Management System for Saint Michael College of Caraga (SMCC).**
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## 1. Project Overview
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+SMCC GradeTrack is a web-based system designed to help Senior High School administrators, advisers, and subject teachers manage, monitor, and track students' academic grades and grade submissions.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+The system focuses exclusively on grading and grade submission management. It is not an enrollment or full school management system.
 
-## Learning Laravel
+## 2. Main Objectives
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- Centralize Senior High School grade records.
+- Allow subject teachers to encode and submit student grades.
+- Allow advisers to monitor the academic performance of their assigned sections.
+- Allow administrators to review and monitor grade submissions.
+- Track grade submission status and history.
+- Support the different academic calendars of Grade 11 and Grade 12.
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+## 3. Academic Structure
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+The system supports two academic structures:
 
-## Laravel Sponsors
+| Grade Level | Academic Periods |
+|---|---|
+| Grade 11 | Three Trimesters |
+| Grade 12 | Two Semesters |
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+## 4. User Roles
 
-### Premium Partners
+| Role | Responsibilities |
+|---|---|
+| Admin / Principal | Manage user accounts and oversee grade submissions. |
+| Adviser | Monitor the academic performance of assigned advisory sections. |
+| Subject Teacher | Encode and submit grades for assigned subjects and sections. |
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+## 5. Technologies Used
 
-## Contributing
+- **Backend:** PHP 8.3, Laravel 12
+- **Frontend:** HTML5, CSS3, JavaScript, Bootstrap 5, Blade
+- **Database:** MySQL
+- **Development Environment:** XAMPP
+- **Version Control:** Git and GitHub
+- **Code Editor:** Visual Studio Code
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## 6. Current Project Structure
 
-## Code of Conduct
+```text
+smcc-gradetrack/
+├── app/
+│   ├── Http/
+│   │   ├── Controllers/
+│   │   └── Middleware/
+│   └── Models/
+├── database/
+│   ├── migrations/
+│   └── seeders/
+├── public/
+│   └── images/
+├── resources/
+│   └── views/
+│       ├── auth/
+│       ├── layouts/
+│       ├── school-years/
+│       └── users/
+├── routes/
+│   └── web.php
+├── .env.example
+├── .gitignore
+├── artisan
+├── composer.json
+└── README.md
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## 7. Implemented Features
 
-## Security Vulnerabilities
+- User authentication and logout.
+- Role-based access control.
+- User account management.
+- Academic year management.
+- Dashboard interface.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Additional grading and academic period management features are part of the ongoing development.
 
-## License
+## 8. Installation and Setup
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+### Prerequisites
+
+Install the following before running the project:
+
+- PHP 8.3 or later
+- Composer
+- MySQL
+- XAMPP
+- Git
+- Node.js and npm (if frontend assets need to be built)
+
+### Step 1: Clone the Repository
+
+```bash
+git clone https://github.com/ttmzdf6k4d-svg/SMCC-GradeTrack-AVENGERS.git
+```
+
+### Step 2: Open the Project Folder
+
+```bash
+cd SMCC-GradeTrack-AVENGERS
+```
+
+### Step 3: Install Dependencies
+
+```bash
+composer install
+```
+
+### Step 4: Create the Environment File
+
+For Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+### Step 5: Generate the Application Key
+
+```bash
+php artisan key:generate
+```
+
+### Step 6: Configure the Database
+
+Create a MySQL database named:
+
+```text
+smcc_gradetrack
+```
+
+Update the database settings in your `.env` file:
+
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=smcc_gradetrack
+DB_USERNAME=root
+DB_PASSWORD=
+```
+
+### Step 7: Run Database Migrations
+
+```bash
+php artisan migrate
+```
+
+### Step 8: Start the Development Server
+
+```bash
+php artisan serve
+```
+
+Open the application in your browser:
+
+```text
+http://127.0.0.1:8000
+```
+
+## 9. Development Guidelines
+
+All team members must follow the project's coding standards and collaboration guidelines.
+
+Please read:
+
+- [STYLE_GUIDE.md](STYLE_GUIDE.md) – Coding standards and formatting.
+- [CONTRIBUTING.md](CONTRIBUTING.md) – Branching, commits, and pull request procedures.
+- [PEER_REVIEW_CHECKLIST.md](PEER_REVIEW_CHECKLIST.md) – Code review requirements.
+
+
+## 10. Development Team
+
+**Project:** SMCC GradeTrack
+
+**Institution:** Saint Michael College of Caraga
+
+**Program:** Senior High School
+
+**Team Members:**
+
+1. Aldouz Rad M. Ramilo
+2. Princess Ann Cahilig
+3. Princess Vasquez
+4. Sabiena Alvar
+
+**Instructor:** Elbert Moyon
+
+## 11. Project Status
+
+SMCC GradeTrack is currently under development. Features and documentation will be updated as the project progresses.
