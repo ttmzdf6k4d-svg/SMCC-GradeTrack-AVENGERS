@@ -1,4 +1,5 @@
 <?php
+
 namespace App\Http\Middleware;
 
 use Closure;
@@ -7,9 +8,15 @@ use Symfony\Component\HttpFoundation\Response;
 
 class RoleMiddleware
 {
-    public function handle(Request $request, Closure $next, string $role): Response
-    {
-        if (! $request->user() || $request->user()->role !== $role) {
+    public function handle(
+        Request $request,
+        Closure $next,
+        string ...$roles
+    ): Response {
+        if (
+            !$request->user()
+            || !in_array($request->user()->role, $roles, true)
+        ) {
             abort(403, 'You are not authorized to access this page.');
         }
 

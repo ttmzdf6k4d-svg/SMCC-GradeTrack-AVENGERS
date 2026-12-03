@@ -8,12 +8,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Section extends Model
 {
-    protected $fillable = [
-        'name',
-        'grade_level',
-        'academic_year_id',
-        'is_active',
-    ];
+   protected $fillable = [
+    'name',
+    'grade_level',
+    'strand',
+    'academic_year_id',
+    'is_active',
+];
 
     protected function casts(): array
     {
@@ -53,5 +54,13 @@ class Section extends Model
     public function teacherAssignments(): HasMany
     {
         return $this->hasMany(TeacherAssignment::class);
+    }
+
+    /**
+     * Get section submissions for this section.
+     */
+    public function sectionSubmissions(): HasMany
+    {
+        return $this->hasMany(SectionSubmission::class);
     }
 }

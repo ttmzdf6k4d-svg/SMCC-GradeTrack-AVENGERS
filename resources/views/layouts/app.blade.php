@@ -40,12 +40,22 @@
         .nav-link {
             color: #e8e9ff;
             border-radius: 9px;
+            padding: 10px 12px;
         }
 
         .nav-link:hover,
         .nav-link.active {
             background: #ffffff20;
             color: #fff;
+        }
+
+        .nav-section {
+            color: #aeb1d4;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            margin: 18px 10px 6px;
+            text-transform: uppercase;
         }
 
         .btn-primary {
@@ -83,6 +93,10 @@
             .sidebar .nav-link {
                 white-space: nowrap;
             }
+
+            .nav-section {
+                display: none;
+            }
         }
     </style>
 </head>
@@ -109,29 +123,108 @@
 
             <nav class="nav flex-column gap-1">
 
-                <a class="nav-link active" href="{{ route('dashboard') }}">
+                <a
+                    class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}"
+                    href="{{ route('dashboard') }}"
+                >
                     Dashboard
                 </a>
 
-                @if(auth()->user()->role === 'subject_teacher')
-                    <span class="nav-link disabled">
-                        My Grade Sheets · Coming Soon
-                    </span>
-                @endif
-
                 @if(auth()->user()->role === 'admin')
-                    <a class="nav-link" href="{{ route('users.index') }}">
+
+                    <div class="nav-section">Administration</div>
+<a
+    class="nav-link {{ request()->routeIs('admin.section-submissions.*') ? 'active' : '' }}"
+    href="{{ route('admin.section-submissions.index') }}"
+>
+    Section Grade Review
+</a>
+                    <a
+                        class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}"
+                        href="{{ route('users.index') }}"
+                    >
                         User Management
                     </a>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('teacher-assignments.*') ? 'active' : '' }}"
+                        href="{{ route('teacher-assignments.index') }}"
+                    >
+                        Teacher Assignment Management
+                    </a>
+
+                    <div class="nav-section">Academic Management</div>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('school-years.*') ? 'active' : '' }}"
+                        href="{{ route('school-years.index') }}"
+                    >
+                        School Year Management
+                    </a>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('grading-periods.*') ? 'active' : '' }}"
+                        href="{{ route('grading-periods.index') }}"
+                    >
+                        Grading Period Management
+                    </a>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('subjects.*') ? 'active' : '' }}"
+                        href="{{ route('subjects.index') }}"
+                    >
+                        Subject Management
+                    </a>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('sections.*') ? 'active' : '' }}"
+                        href="{{ route('sections.index') }}"
+                    >
+                        Section Management
+                    </a>
+
                 @endif
-@if(auth()->user()->role === 'admin')
-    <a class="nav-link" href="{{ route('school-years.index') }}">
-        School Year Management
-    </a>
-@endif
-                <span class="nav-link disabled">
-                    Academic Management · Coming Soon
-                </span>
+
+                @if(in_array(auth()->user()->role, ['admin', 'adviser']))
+
+                    <div class="nav-section">Student Records</div>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('students.*') ? 'active' : '' }}"
+                        href="{{ route('students.index') }}"
+                    >
+                        Student Management
+                    </a>
+
+                @endif
+
+                @if(in_array(auth()->user()->role, ['subject_teacher', 'adviser']))
+
+                    <div class="nav-section">Teaching</div>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('grades.*') ? 'active' : '' }}"
+                        href="{{ route('grades.index') }}"
+                    >
+                        My Grade Sheets
+                    </a>
+
+                @endif
+
+                @if(auth()->user()->role === 'adviser')
+
+                    <div class="nav-section">Advisory</div>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('adviser.sections.*') ? 'active' : '' }}"
+                        href="{{ route('adviser.sections.index') }}"
+                    >
+                        My Advisory Sections
+                    </a>
+
+                @endif
+
+                <div class="nav-section">Other</div>
 
                 <span class="nav-link disabled">
                     Notifications · Coming Soon
@@ -173,11 +266,21 @@
 
             </div>
 
-           
-
             @if(session('status'))
                 <div class="alert alert-success">
                     {{ session('status') }}
+                </div>
+            @endif
+
+            @if(session('success'))
+                <div class="alert alert-success">
+                    {{ session('success') }}
+                </div>
+            @endif
+
+            @if(session('error'))
+                <div class="alert alert-danger">
+                    {{ session('error') }}
                 </div>
             @endif
 

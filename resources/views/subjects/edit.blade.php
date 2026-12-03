@@ -59,6 +59,29 @@
             @enderror
         </div>
 
+        <div class="mb-3">
+            <label class="form-label fw-semibold">Strand</label>
+            <select
+                name="strand"
+                class="form-select @error('strand') is-invalid @enderror"
+                required
+            >
+                <option value="">Select Strand</option>
+
+                @foreach($strands as $strand)
+                    <option
+                        value="{{ $strand }}"
+                        {{ old('strand', $subject->strand) == $strand ? 'selected' : '' }}
+                    >
+                        {{ $strand }}
+                    </option>
+                @endforeach
+            </select>
+            @error('strand')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
+        </div>
+
         <div class="mb-4">
             <label class="form-label fw-semibold">Academic Year</label>
             <select

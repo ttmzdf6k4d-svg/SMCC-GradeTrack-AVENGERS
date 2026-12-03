@@ -2,8 +2,22 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\SubjectController;
+use App\Http\Controllers\SectionController;
+use App\Http\Controllers\StudentController;
+use App\Http\Controllers\GradeSheetController;
+use App\Http\Controllers\TeacherAssignmentController;
+use App\Http\Controllers\GradeComponentController;
+use App\Http\Controllers\SectionSubmissionController;
+
+use App\Models\AcademicYear;
+use App\Models\GradingPeriod;
+use App\Models\User;
 
 Route::middleware('guest')->group(function () {
     Route::get('/', [AuthController::class, 'show'])->name('login');
@@ -11,272 +25,463 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
+
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-
-Route::get('/dashboard', function () {
-    return view('dashboard', [
-        'user' => auth()->user(),
-
-        'counts' => [
-            'total' => 0,
-            'draft' => 0,
-            'submitted' => 0,
-            'approved' => 0,
-            'returned' => 0,
-        ],
-
-        'assignedSubjects' => 0,
-        'assignedSections' => 0,
-    ]);
-})->name('dashboard');
-   
-
-Route::middleware('role:admin')->group(function () {
-
-// Academic Year Management
-Route::get('/school-years', function () {
-    $schoolYears = \App\Models\AcademicYear::latest()->get();
-
-    return view('school-years.index', compact('schoolYears'));
-})->name('school-years.index');
-
-Route::get('/school-years/create', function () {
-    return view('school-years.create');
-})->name('school-years.create');
-
-Route::post('/school-years', function (\Illuminate\Http\Request $request) {
-    $validated = $request->validate([
-        'name' => ['required', 'string', 'max:255', 'unique:academic_years,name'],
-        'start_date' => ['required', 'date'],
-        'end_date' => ['required', 'date', 'after:start_date'],
-    ]);
-
-    \App\Models\AcademicYear::create([
-        ...$validated,
-        'is_active' => false,
-    ]);
-
-    return redirect()->route('school-years.index')
-        ->with('success', 'Academic year created successfully.');
-})->name('school-years.store');
-// Academic Period Management
-Route::get('/grading-periods', function () {
-    $gradingPeriods = \App\Models\GradingPeriod::with('academicYear')
-        ->orderBy('grade_level')
-        ->get();
-
-    $schoolYears = \App\Models\AcademicYear::latest()->get();
-
-    return view('grading-periods.index', compact(
-        'gradingPeriods',
-        'schoolYears'
-    ));
-})->name('grading-periods.index');
-Route::get('/grading-periods/create', function () {
-    $schoolYears = \App\Models\AcademicYear::latest()->get();
-
-    return view('grading-periods.create', compact('schoolYears'));
-})->name('grading-periods.create');
-Route::get('/grading-periods/{gradingPeriod}/edit', function (\App\Models\GradingPeriod $gradingPeriod) {
-    $schoolYears = \App\Models\AcademicYear::latest()->get();
-
-    return view('grading-periods.edit', compact(
-        'gradingPeriod',
-        'schoolYears'
-    ));
-})->name('grading-periods.edit');
-
-Route::put('/grading-periods/{gradingPeriod}', function (\Illuminate\Http\Request $request, \App\Models\GradingPeriod $gradingPeriod) {
-
-    $validated = $request->validate([
-        'academic_year_id' => ['required', 'exists:academic_years,id'],
-        'grade_level' => ['required', 'in:11,12'],
-        'name' => ['required', 'string'],
-        'starts_at' => ['nullable', 'date'],
-        'ends_at' => [
-            'nullable',
-            'date',
-            function ($attribute, $value, $fail) use ($request) {
-                if (
-                    $value &&
-                    $request->filled('starts_at') &&
-                    $value < $request->input('starts_at')
-                ) {
-                    $fail('The end date must be on or after the start date.');
-                }
-            },
-        ],
-    ]);
-
-    $allowedPeriods = $validated['grade_level'] == 11
-        ? ['1st Trimester', '2nd Trimester', '3rd Trimester']
-        : ['1st Semester', '2nd Semester'];
-
-    if (!in_array($validated['name'], $allowedPeriods, true)) {
-        return back()
-            ->withErrors(['name' => 'That grading period does not belong to the selected grade level.'])
-            ->withInput();
-    }
-
-    $duplicate = \App\Models\GradingPeriod::where('academic_year_id', $validated['academic_year_id'])
-        ->where('grade_level', $validated['grade_level'])
-        ->where('name', $validated['name'])
-        ->where('id', '!=', $gradingPeriod->id)
-        ->exists();
-
-    if ($duplicate) {
-        return back()
-            ->withErrors(['name' => 'This grading period already exists for that academic year and grade level.'])
-            ->withInput();
-    }
-
-    $gradingPeriod->update($validated);
-
-    return redirect()->route('grading-periods.index')
-        ->with('success', 'Grading period updated successfully.');
-
-})->name('grading-periods.update');
-
-Route::delete('/grading-periods/{gradingPeriod}', function (\App\Models\GradingPeriod $gradingPeriod) {
-
-    // Prevent deletion if grade sheets already use this period.
-    if ($gradingPeriod->gradeSheets()->exists()) {
-        return redirect()->route('grading-periods.index')
-            ->with('error', 'This grading period cannot be deleted because grade sheets are already associated with it.');
-    }
-
-    $gradingPeriod->delete();
-
-    return redirect()->route('grading-periods.index')
-        ->with('success', 'Grading period deleted successfully.');
-
-})->name('grading-periods.destroy');
+    // Dashboard - uses actual database counts
+    Route::get('/dashboard', [DashboardController::class, 'index'])
+        ->name('dashboard');
 
 
-Route::post('/grading-periods', function (\Illuminate\Http\Request $request) {
+    // =====================================================
+    // ADMIN ONLY ROUTES
+    // =====================================================
 
-    $validated = $request->validate([
-        'academic_year_id' => ['required', 'exists:academic_years,id'],
-        'grade_level' => ['required', 'in:11,12'],
-        'name' => ['required', 'string'],
-        'starts_at' => ['nullable', 'date'],
-        'ends_at' => [
-            'nullable',
-            'date',
-            function ($attribute, $value, $fail) use ($request) {
-                if (
-                    $value &&
-                    $request->filled('starts_at') &&
-                    $value < $request->input('starts_at')
-                ) {
-                    $fail('The end date must be on or after the start date.');
-                }
-            },
-        ],
-    ]);
+    Route::middleware('role:admin')->group(function () {
 
-    $allowedPeriods = $validated['grade_level'] == 11
-        ? ['1st Trimester', '2nd Trimester', '3rd Trimester']
-        : ['1st Semester', '2nd Semester'];
+        // Academic Year Management
 
-    if (!in_array($validated['name'], $allowedPeriods, true)) {
-        return back()
-            ->withErrors(['name' => 'That grading period does not belong to the selected grade level.'])
-            ->withInput();
-    }
+        Route::get('/school-years', function () {
+            $schoolYears = AcademicYear::latest()->get();
 
-    $exists = \App\Models\GradingPeriod::where('academic_year_id', $validated['academic_year_id'])
-        ->where('grade_level', $validated['grade_level'])
-        ->where('name', $validated['name'])
-        ->exists();
+            return view('school-years.index', compact('schoolYears'));
+        })->name('school-years.index');
 
-    if ($exists) {
-        return back()
-            ->withErrors(['name' => 'This grading period already exists for that academic year and grade level.'])
-            ->withInput();
-    }
+        Route::get('/school-years/create', function () {
+            return view('school-years.create');
+        })->name('school-years.create');
 
-    \App\Models\GradingPeriod::create($validated);
+        Route::post('/school-years', function (Request $request) {
 
-    return redirect()->route('grading-periods.index')
-        ->with('success', 'Grading period created successfully.');
+            $validated = $request->validate([
+                'name' => ['required', 'string', 'max:255', 'unique:academic_years,name'],
+                'start_date' => ['required', 'date'],
+                'end_date' => ['required', 'date', 'after:start_date'],
+            ]);
 
-})->name('grading-periods.store');
+            AcademicYear::create([
+                ...$validated,
+                'is_active' => false,
+            ]);
 
-    // View all users
-    Route::get('/users', function () {
-        $users = \App\Models\User::latest()->get();
+            return redirect()->route('school-years.index')
+                ->with('success', 'Academic year created successfully.');
 
-        return view('users.index', compact('users'));
-    })->name('users.index');
+        })->name('school-years.store');
 
-    // Show create user form
-    Route::get('/users/create', function () {
-        return view('users.create');
-    })->name('users.create');
 
-Route::get('/users/{user}/edit', function (\App\Models\User $user) {
-    return view('users.edit', ['person' => $user]);
-})->name('users.edit');
+        // Grading Period Management
 
-Route::put('/users/{user}', function (\Illuminate\Http\Request $request, \App\Models\User $user) {
-    $validated = $request->validate([
-        'name' => ['required', 'string', 'max:255'],
-        'email' => ['required', 'email', 'max:255', 'unique:users,email,' . $user->id],
-        'role' => ['required', 'in:admin,adviser,subject_teacher'],
-    ]);
+        Route::get('/grading-periods', function () {
 
-    $user->update($validated);
+            $gradingPeriods = GradingPeriod::with('academicYear')
+                ->orderBy('grade_level')
+                ->get();
 
-    return redirect()->route('users.index')
-        ->with('success', 'User account updated successfully.');
-})->name('users.update');
+            $schoolYears = AcademicYear::latest()->get();
 
-Route::patch('/users/{user}/status', function (\App\Models\User $user) {
-    // Prevent the administrator from deactivating their own account
-    if ($user->id === auth()->id()) {
-        return redirect()->route('users.index')
-            ->with('error', 'You cannot deactivate your own account.');
-    }
+            return view('grading-periods.index', compact(
+                'gradingPeriods',
+                'schoolYears'
+            ));
 
-    $user->update([
-        'is_active' => !$user->is_active,
-    ]);
+        })->name('grading-periods.index');
 
-    return redirect()->route('users.index')
-        ->with('success', 'User status updated successfully.');
-})->name('users.status');
-    // Save new user
-    Route::post('/users', function (\Illuminate\Http\Request $request) {
 
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', 'in:admin,adviser,subject_teacher'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
-        ]);
+        Route::get('/grading-periods/create', function () {
 
-        \App\Models\User::create([
-            'name' => $validated['name'],
-            'email' => $validated['email'],
-            'role' => $validated['role'],
-            'password' => \Illuminate\Support\Facades\Hash::make($validated['password']),
-            'is_active' => true,
-        ]);
+            $schoolYears = AcademicYear::latest()->get();
 
-        return redirect()->route('users.index')
-            ->with('success', 'User account created successfully.');
+            return view('grading-periods.create', compact('schoolYears'));
 
-    })->name('users.store');
+        })->name('grading-periods.create');
+
+
+        Route::get('/grading-periods/{gradingPeriod}/edit', function (GradingPeriod $gradingPeriod) {
+
+            $schoolYears = AcademicYear::latest()->get();
+
+            return view('grading-periods.edit', compact(
+                'gradingPeriod',
+                'schoolYears'
+            ));
+
+        })->name('grading-periods.edit');
+
+
+        Route::post('/grading-periods', function (Request $request) {
+
+            $validated = $request->validate([
+                'academic_year_id' => ['required', 'exists:academic_years,id'],
+                'grade_level' => ['required', 'in:11,12'],
+                'name' => ['required', 'string'],
+                'starts_at' => ['nullable', 'date'],
+                'ends_at' => [
+                    'nullable',
+                    'date',
+                    function ($attribute, $value, $fail) use ($request) {
+                        if (
+                            $value &&
+                            $request->filled('starts_at') &&
+                            $value < $request->input('starts_at')
+                        ) {
+                            $fail('The end date must be on or after the start date.');
+                        }
+                    },
+                ],
+            ]);
+
+            $allowedPeriods = $validated['grade_level'] == 11
+                ? ['1st Trimester', '2nd Trimester', '3rd Trimester']
+                : ['1st Semester', '2nd Semester'];
+
+            if (!in_array($validated['name'], $allowedPeriods, true)) {
+                return back()
+                    ->withErrors([
+                        'name' => 'That grading period does not belong to the selected grade level.'
+                    ])
+                    ->withInput();
+            }
+
+            $exists = GradingPeriod::where('academic_year_id', $validated['academic_year_id'])
+                ->where('grade_level', $validated['grade_level'])
+                ->where('name', $validated['name'])
+                ->exists();
+
+            if ($exists) {
+                return back()
+                    ->withErrors([
+                        'name' => 'This grading period already exists for that academic year and grade level.'
+                    ])
+                    ->withInput();
+            }
+
+            GradingPeriod::create($validated);
+
+            return redirect()->route('grading-periods.index')
+                ->with('success', 'Grading period created successfully.');
+
+        })->name('grading-periods.store');
+
+
+        Route::put('/grading-periods/{gradingPeriod}', function (Request $request, GradingPeriod $gradingPeriod) {
+
+            $validated = $request->validate([
+                'academic_year_id' => ['required', 'exists:academic_years,id'],
+                'grade_level' => ['required', 'in:11,12'],
+                'name' => ['required', 'string'],
+                'starts_at' => ['nullable', 'date'],
+                'ends_at' => [
+                    'nullable',
+                    'date',
+                    function ($attribute, $value, $fail) use ($request) {
+                        if (
+                            $value &&
+                            $request->filled('starts_at') &&
+                            $value < $request->input('starts_at')
+                        ) {
+                            $fail('The end date must be on or after the start date.');
+                        }
+                    },
+                ],
+            ]);
+
+            $allowedPeriods = $validated['grade_level'] == 11
+                ? ['1st Trimester', '2nd Trimester', '3rd Trimester']
+                : ['1st Semester', '2nd Semester'];
+
+            if (!in_array($validated['name'], $allowedPeriods, true)) {
+                return back()
+                    ->withErrors([
+                        'name' => 'That grading period does not belong to the selected grade level.'
+                    ])
+                    ->withInput();
+            }
+
+            $duplicate = GradingPeriod::where('academic_year_id', $validated['academic_year_id'])
+                ->where('grade_level', $validated['grade_level'])
+                ->where('name', $validated['name'])
+                ->where('id', '!=', $gradingPeriod->id)
+                ->exists();
+
+            if ($duplicate) {
+                return back()
+                    ->withErrors([
+                        'name' => 'This grading period already exists for that academic year and grade level.'
+                    ])
+                    ->withInput();
+            }
+
+            $gradingPeriod->update($validated);
+
+            return redirect()->route('grading-periods.index')
+                ->with('success', 'Grading period updated successfully.');
+
+        })->name('grading-periods.update');
+
+
+        Route::delete('/grading-periods/{gradingPeriod}', function (GradingPeriod $gradingPeriod) {
+
+            if ($gradingPeriod->gradeSheets()->exists()) {
+                return redirect()->route('grading-periods.index')
+                    ->with('error', 'This grading period cannot be deleted because grade sheets are already associated with it.');
+            }
+
+            $gradingPeriod->delete();
+
+            return redirect()->route('grading-periods.index')
+                ->with('success', 'Grading period deleted successfully.');
+
+        })->name('grading-periods.destroy');
+
+
+        // Grade Component Management
+
+        Route::get(
+            '/grading-periods/{gradingPeriod}/components',
+            [GradeComponentController::class, 'index']
+        )->name('grade-components.index');
+
+        Route::post(
+            '/grading-periods/{gradingPeriod}/components',
+            [GradeComponentController::class, 'store']
+        )->name('grade-components.store');
+
+        Route::put(
+            '/grading-periods/{gradingPeriod}/components/{gradeComponent}',
+            [GradeComponentController::class, 'update']
+        )->name('grade-components.update');
+
+        Route::delete(
+            '/grading-periods/{gradingPeriod}/components/{gradeComponent}',
+            [GradeComponentController::class, 'destroy']
+        )->name('grade-components.destroy');
+
+
+        // User Management
+
+        Route::get('/users', function () {
+            $users = User::latest()->get();
+
+            return view('users.index', compact('users'));
+        })->name('users.index');
+
+
+        Route::get('/users/create', function () {
+            return view('users.create');
+        })->name('users.create');
+
+
+        Route::post('/users', function (Request $request) {
+
+            $validated = $request->validate([
+                'name' => ['required', 'string', 'max:255'],
+                'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+                'role' => ['required', 'in:admin,adviser,subject_teacher'],
+                'password' => ['required', 'string', 'min:8', 'confirmed'],
+            ]);
+
+            User::create([
+                'name' => $validated['name'],
+                'email' => $validated['email'],
+                'role' => $validated['role'],
+                'password' => Hash::make($validated['password']),
+                'is_active' => true,
+            ]);
+
+            return redirect()->route('users.index')
+                ->with('success', 'User account created successfully.');
+
+        })->name('users.store');
+
+
+        Route::get('/users/{user}/edit', function (User $user) {
+            return view('users.edit', ['person' => $user]);
+        })->name('users.edit');
+
+
+        Route::put('/users/{user}', function (Request $request, User $user) {
+
+            $validated = $request->validate([
+                'name' => ['required', 'string', 'max:255'],
+                'email' => ['required', 'email', 'max:255', 'unique:users,email,' . $user->id],
+                'role' => ['required', 'in:admin,adviser,subject_teacher'],
+            ]);
+
+            $user->update($validated);
+
+            return redirect()->route('users.index')
+                ->with('success', 'User account updated successfully.');
+
+        })->name('users.update');
+
+
+        Route::patch('/users/{user}/status', function (User $user) {
+
+            if ($user->id === auth()->id()) {
+                return redirect()->route('users.index')
+                    ->with('error', 'You cannot deactivate your own account.');
+            }
+
+            $user->update([
+                'is_active' => !$user->is_active,
+            ]);
+
+            return redirect()->route('users.index')
+                ->with('success', 'User status updated successfully.');
+
+        })->name('users.status');
+
+
         // Subject Management
-    Route::get('/subjects', [SubjectController::class, 'index'])->name('subjects.index');
-    Route::get('/subjects/create', [SubjectController::class, 'create'])->name('subjects.create');
-    Route::post('/subjects', [SubjectController::class, 'store'])->name('subjects.store');
-    Route::get('/subjects/{subject}/edit', [SubjectController::class, 'edit'])->name('subjects.edit');
-    Route::put('/subjects/{subject}', [SubjectController::class, 'update'])->name('subjects.update');
-    Route::patch('/subjects/{subject}/status', [SubjectController::class, 'toggleStatus'])->name('subjects.status');
 
-});
+        Route::get('/subjects', [SubjectController::class, 'index'])
+            ->name('subjects.index');
+
+        Route::get('/subjects/create', [SubjectController::class, 'create'])
+            ->name('subjects.create');
+
+        Route::post('/subjects', [SubjectController::class, 'store'])
+            ->name('subjects.store');
+
+        Route::get('/subjects/{subject}/edit', [SubjectController::class, 'edit'])
+            ->name('subjects.edit');
+
+        Route::put('/subjects/{subject}', [SubjectController::class, 'update'])
+            ->name('subjects.update');
+
+        Route::patch('/subjects/{subject}/status', [SubjectController::class, 'toggleStatus'])
+            ->name('subjects.status');
+
+
+        // Section Management
+
+        Route::get('/sections', [SectionController::class, 'index'])
+            ->name('sections.index');
+
+        Route::get('/sections/create', [SectionController::class, 'create'])
+            ->name('sections.create');
+
+        Route::post('/sections', [SectionController::class, 'store'])
+            ->name('sections.store');
+
+        Route::get('/sections/{section}/edit', [SectionController::class, 'edit'])
+            ->name('sections.edit');
+
+        Route::put('/sections/{section}', [SectionController::class, 'update'])
+            ->name('sections.update');
+
+        Route::patch('/sections/{section}/status', [SectionController::class, 'toggleStatus'])
+            ->name('sections.status');
+
+
+        // Teacher Assignment Management
+
+        Route::get('/teacher-assignments', [TeacherAssignmentController::class, 'index'])
+            ->name('teacher-assignments.index');
+
+        Route::get('/teacher-assignments/create', [TeacherAssignmentController::class, 'create'])
+            ->name('teacher-assignments.create');
+
+        Route::post('/teacher-assignments', [TeacherAssignmentController::class, 'store'])
+            ->name('teacher-assignments.store');
+
+        Route::delete('/teacher-assignments/{teacherAssignment}', [TeacherAssignmentController::class, 'destroy'])
+            ->name('teacher-assignments.destroy');
+
+
+        // Admin Section Grade Review
+
+        Route::get(
+            '/admin/section-submissions',
+            [SectionSubmissionController::class, 'adminIndex']
+        )->name('admin.section-submissions.index');
+
+        Route::get(
+            '/admin/section-submissions/{sectionSubmission}',
+            [SectionSubmissionController::class, 'adminShow']
+        )->name('admin.section-submissions.show');
+
+        Route::post(
+            '/admin/section-submissions/{sectionSubmission}/review',
+            [SectionSubmissionController::class, 'adminReview']
+        )->name('admin.section-submissions.review');
+
+    });
+
+
+    // =====================================================
+    // STUDENT MANAGEMENT - ADMIN AND ADVISER
+    // =====================================================
+
+    Route::get('/students', [StudentController::class, 'index'])
+        ->name('students.index');
+
+    Route::get('/students/create', [StudentController::class, 'create'])
+        ->name('students.create');
+
+    Route::post('/students', [StudentController::class, 'store'])
+        ->name('students.store');
+
+    Route::get('/students/{student}/edit', [StudentController::class, 'edit'])
+        ->name('students.edit');
+
+    Route::put('/students/{student}', [StudentController::class, 'update'])
+        ->name('students.update');
+
+    Route::delete('/students/{student}', [StudentController::class, 'destroy'])
+        ->name('students.destroy');
+
+
+    // =====================================================
+    // ADVISER SECTION SUBMISSION
+    // =====================================================
+
+    Route::middleware('role:adviser')
+        ->prefix('adviser')
+        ->name('adviser.')
+        ->group(function () {
+
+            Route::get('/sections', [SectionSubmissionController::class, 'index'])
+                ->name('sections.index');
+
+            Route::get(
+                '/sections/{section}/periods/{gradingPeriod}',
+                [SectionSubmissionController::class, 'show']
+            )->name('sections.show');
+
+            Route::post(
+                '/sections/{section}/periods/{gradingPeriod}/submit',
+                [SectionSubmissionController::class, 'submit']
+            )->name('sections.submit');
+
+        });
+
+
+    // =====================================================
+    // GRADE SHEET MANAGEMENT - SUBJECT TEACHERS AND ADVISERS
+    // =====================================================
+
+    Route::middleware('role:subject_teacher,adviser')->group(function () {
+
+        Route::get('/grades', [GradeSheetController::class, 'index'])
+            ->name('grades.index');
+
+        Route::get('/grades/create', [GradeSheetController::class, 'create'])
+            ->name('grades.create');
+
+        Route::post('/grades', [GradeSheetController::class, 'store'])
+            ->name('grades.store');
+
+        Route::get('/grades/{gradeSheet}', [GradeSheetController::class, 'show'])
+            ->name('grades.show');
+
+        Route::put('/grades/{gradeSheet}/draft', [GradeSheetController::class, 'saveDraft'])
+            ->name('grades.draft');
+
+        Route::post('/grades/{gradeSheet}/submit', [GradeSheetController::class, 'submit'])
+            ->name('grades.submit');
+
+    });
 
 });

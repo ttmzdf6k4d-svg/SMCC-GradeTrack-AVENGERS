@@ -5,9 +5,22 @@ namespace App\Http\Controllers;
 use App\Models\Subject;
 use App\Models\AcademicYear;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class SubjectController extends Controller
 {
+    /**
+     * Official SMCC Senior High School strands.
+     */
+    private const STRANDS = [
+        'STEM',
+        'ABM',
+        'HUMSS',
+        'TVL - Maritime',
+        'TVL - ICT',
+        'TVL - HE',
+    ];
+
     /**
      * Display all subjects.
      */
@@ -26,8 +39,9 @@ class SubjectController extends Controller
     public function create()
     {
         $schoolYears = AcademicYear::latest()->get();
+        $strands = self::STRANDS;
 
-        return view('subjects.create', compact('schoolYears'));
+        return view('subjects.create', compact('schoolYears', 'strands'));
     }
 
     /**
@@ -39,6 +53,7 @@ class SubjectController extends Controller
             'code' => ['required', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:255'],
             'grade_level' => ['required', 'in:11,12'],
+            'strand' => ['required', Rule::in(self::STRANDS)],
             'academic_year_id' => ['required', 'exists:academic_years,id'],
         ]);
 
@@ -57,8 +72,9 @@ class SubjectController extends Controller
     public function edit(Subject $subject)
     {
         $schoolYears = AcademicYear::latest()->get();
+        $strands = self::STRANDS;
 
-        return view('subjects.edit', compact('subject', 'schoolYears'));
+        return view('subjects.edit', compact('subject', 'schoolYears', 'strands'));
     }
 
     /**
@@ -70,6 +86,7 @@ class SubjectController extends Controller
             'code' => ['required', 'string', 'max:50'],
             'name' => ['required', 'string', 'max:255'],
             'grade_level' => ['required', 'in:11,12'],
+            'strand' => ['required', Rule::in(self::STRANDS)],
             'academic_year_id' => ['required', 'exists:academic_years,id'],
         ]);
 

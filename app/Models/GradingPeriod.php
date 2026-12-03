@@ -40,4 +40,12 @@ class GradingPeriod extends Model
     {
         return $this->hasMany(GradeSheet::class);
     }
+
+    /**
+     * Get the section submissions associated with this grading period.
+     */
+    public function sectionSubmissions(): HasMany
+    {
+        return $this->hasMany(SectionSubmission::class);
+    }
 }
