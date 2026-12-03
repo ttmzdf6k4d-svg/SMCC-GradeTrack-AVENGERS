@@ -63,4 +63,20 @@ class User extends Authenticatable
     {
         return $this->hasMany(TeacherAssignment::class, 'teacher_id');
     }
+
+    /**
+     * Get section submissions made by this user as an adviser.
+     */
+    public function sectionSubmissionsAsAdviser(): HasMany
+    {
+        return $this->hasMany(SectionSubmission::class, 'adviser_id');
+    }
+
+    /**
+     * Get section submissions reviewed by this user.
+     */
+    public function sectionSubmissionsReviewed(): HasMany
+    {
+        return $this->hasMany(SectionSubmission::class, 'reviewer_id');
+    }
 }

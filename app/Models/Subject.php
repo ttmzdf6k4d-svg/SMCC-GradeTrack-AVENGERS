@@ -8,12 +8,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Subject extends Model
 {
     protected $fillable = [
-        'code',
-        'name',
-        'grade_level',
-        'academic_year_id',
-        'is_active',
-    ];
+    'code',
+    'name',
+    'grade_level',
+    'strand',
+    'academic_year_id',
+    'is_active',
+];
 
     protected function casts(): array
     {

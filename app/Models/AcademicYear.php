@@ -32,4 +32,27 @@ class AcademicYear extends Model
     {
         return $this->hasMany(GradingPeriod::class);
     }
+    /**
+ * Get all sections under this academic year.
+ */
+public function sections(): HasMany
+{
+    return $this->hasMany(Section::class);
+}
+
+    /**
+     * Get all subject grade sheets under this academic year.
+     */
+    public function gradeSheets(): HasMany
+    {
+        return $this->hasMany(GradeSheet::class);
+    }
+
+    /**
+     * Get all section submissions under this academic year.
+     */
+    public function sectionSubmissions(): HasMany
+    {
+        return $this->hasMany(SectionSubmission::class);
+    }
 }
