@@ -30,11 +30,51 @@ class GradeSheet extends Model
     }
 
     /**
-     * Get the academic period assigned to this grade sheet.
+     * Get the academic year of this grade sheet.
+     */
+    public function academicYear(): BelongsTo
+    {
+        return $this->belongsTo(AcademicYear::class);
+    }
+
+    /**
+     * Get the grading period of this grade sheet.
      */
     public function gradingPeriod(): BelongsTo
     {
         return $this->belongsTo(GradingPeriod::class);
+    }
+
+    /**
+     * Get the section of this grade sheet.
+     */
+    public function section(): BelongsTo
+    {
+        return $this->belongsTo(Section::class);
+    }
+
+    /**
+     * Get the subject of this grade sheet.
+     */
+    public function subject(): BelongsTo
+    {
+        return $this->belongsTo(Subject::class);
+    }
+
+    /**
+     * Get the teacher responsible for this grade sheet.
+     */
+    public function teacher(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'teacher_id');
+    }
+
+    /**
+     * Get the administrator reviewing this grade sheet.
+     */
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewer_id');
     }
 
     /**
