@@ -9,6 +9,7 @@ use App\Models\TeacherAssignment;
 use App\Models\AdviserAssignment;
 use App\Models\Enrollment;
 use App\Models\SubmissionHistory;
+use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -123,6 +124,19 @@ class GradeSheetController extends Controller
             ]
         );
 
+        if ($sheet->wasRecentlyCreated) {
+            $this->recordAudit(
+                $request,
+                'GRADE SHEET CREATED',
+                $sheet,
+                [
+                    'section' => $assignment->section->name,
+                    'subject' => $assignment->subject->name,
+                    'grading_period' => $period->name,
+                ]
+            );
+        }
+
         return redirect()->route('grades.show', $sheet);
     }
 
@@ -230,6 +244,18 @@ class GradeSheetController extends Controller
             }
         });
 
+        $this->recordAudit(
+            $request,
+            'GRADE SHEET DRAFT SAVED',
+            $gradeSheet,
+            [
+                'section_id' => $gradeSheet->section_id,
+                'subject_id' => $gradeSheet->subject_id,
+                'grading_period_id' => $gradeSheet->grading_period_id,
+                'students_updated' => count($validated['grades']),
+            ]
+        );
+
         return back()->with('success', 'Final grades saved as draft.');
     }
 
@@ -301,10 +327,42 @@ class GradeSheetController extends Controller
                 'new_status' => 'SUBMITTED',
                 'remarks' => null,
             ]);
+
+            $this->recordAudit(
+                $request,
+                'GRADE SHEET SUBMITTED',
+                $gradeSheet,
+                [
+                    'previous_status' => $previous,
+                    'new_status' => 'SUBMITTED',
+                    'section_id' => $gradeSheet->section_id,
+                    'subject_id' => $gradeSheet->subject_id,
+                    'grading_period_id' => $gradeSheet->grading_period_id,
+                ]
+            );
         });
 
         return redirect()->route('grades.index')
             ->with('success', 'Grade sheet submitted to the Adviser.');
+    }
+
+    /**
+     * Record an action in the general audit log.
+     */
+    private function recordAudit(
+        Request $request,
+        string $action,
+        GradeSheet $gradeSheet,
+        array $metadata = []
+    ): void {
+        AuditLog::create([
+            'actor_id' => $request->user()->id,
+            'action' => $action,
+            'subject_type' => GradeSheet::class,
+            'subject_id' => $gradeSheet->id,
+            'metadata' => $metadata,
+            'ip_address' => $request->ip(),
+        ]);
     }
 
     /**

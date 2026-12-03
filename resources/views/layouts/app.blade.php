@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>@yield('title', 'Dashboard') · SMCC GradeTrack</title>
+    <title>@yield('title', 'Dashboard') - SMCC GradeTrack</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 
@@ -133,12 +133,14 @@
                 @if(auth()->user()->role === 'admin')
 
                     <div class="nav-section">Administration</div>
-<a
-    class="nav-link {{ request()->routeIs('admin.section-submissions.*') ? 'active' : '' }}"
-    href="{{ route('admin.section-submissions.index') }}"
->
-    Section Grade Review
-</a>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('admin.section-submissions.*') ? 'active' : '' }}"
+                        href="{{ route('admin.section-submissions.index') }}"
+                    >
+                        Section Grade Review
+                    </a>
+
                     <a
                         class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}"
                         href="{{ route('users.index') }}"
@@ -183,6 +185,13 @@
                         Section Management
                     </a>
 
+                    <a
+                        class="nav-link {{ request()->routeIs('deadlines.*') ? 'active' : '' }}"
+                        href="{{ route('deadlines.index') }}"
+                    >
+                        Deadline Management
+                    </a>
+
                 @endif
 
                 @if(in_array(auth()->user()->role, ['admin', 'adviser']))
@@ -224,11 +233,44 @@
 
                 @endif
 
+                <div class="nav-section">Monitoring</div>
+
+                <a
+                    class="nav-link {{ request()->routeIs('audit-trail.*') ? 'active' : '' }}"
+                    href="{{ route('audit-trail.index') }}"
+                >
+                    Submission History
+                </a>
+
+                @if(in_array(auth()->user()->role, ['admin', 'adviser']))
+                    <a
+                        class="nav-link {{ request()->routeIs('reports.*') ? 'active' : '' }}"
+                        href="{{ route('reports.index') }}"
+                    >
+                        Grade Reports
+                    </a>
+                @endif
+
                 <div class="nav-section">Other</div>
 
-                <span class="nav-link disabled">
-                    Notifications · Coming Soon
-                </span>
+                <a
+                    class="nav-link d-flex justify-content-between align-items-center {{ request()->routeIs('notifications.*') ? 'active' : '' }}"
+                    href="{{ route('notifications.index') }}"
+                >
+                    <span>Notifications</span>
+
+                    @php
+                        $unreadNotificationsCount = \App\Models\Notification::where('user_id', auth()->id())
+                            ->whereNull('read_at')
+                            ->count();
+                    @endphp
+
+                    @if($unreadNotificationsCount > 0)
+                        <span class="badge bg-danger">
+                            {{ $unreadNotificationsCount }}
+                        </span>
+                    @endif
+                </a>
 
             </nav>
 

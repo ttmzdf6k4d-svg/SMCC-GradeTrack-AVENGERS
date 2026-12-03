@@ -14,6 +14,10 @@ use App\Http\Controllers\GradeSheetController;
 use App\Http\Controllers\TeacherAssignmentController;
 use App\Http\Controllers\GradeComponentController;
 use App\Http\Controllers\SectionSubmissionController;
+use App\Http\Controllers\AuditTrailController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\DeadlineController;
+use App\Http\Controllers\NotificationController;
 
 use App\Models\AcademicYear;
 use App\Models\GradingPeriod;
@@ -28,15 +32,43 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // Dashboard - uses actual database counts
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->name('dashboard');
 
+    // Notifications
+    Route::prefix('notifications')
+        ->name('notifications.')
+        ->group(function () {
 
-    // =====================================================
+            Route::get('/', [NotificationController::class, 'index'])
+                ->name('index');
+
+            Route::patch('/{notification}/read', [NotificationController::class, 'markAsRead'])
+                ->name('read');
+
+            Route::patch('/read-all', [NotificationController::class, 'markAllAsRead'])
+                ->name('read-all');
+        });
+
+    // Submission History and Audit Trail
+    Route::get('/audit-trail', [AuditTrailController::class, 'index'])
+        ->middleware('role:admin,adviser,subject_teacher')
+        ->name('audit-trail.index');
+
+    // REPORT GENERATION - ADMIN AND ADVISERS
+    Route::middleware('role:admin,adviser')
+        ->prefix('reports')
+        ->name('reports.')
+        ->group(function () {
+
+            Route::get('/', [ReportController::class, 'index'])
+                ->name('index');
+
+            Route::get('/{sectionSubmission}', [ReportController::class, 'show'])
+                ->name('show');
+        });
+
     // ADMIN ONLY ROUTES
-    // =====================================================
-
     Route::middleware('role:admin')->group(function () {
 
         // Academic Year Management
@@ -52,7 +84,6 @@ Route::middleware('auth')->group(function () {
         })->name('school-years.create');
 
         Route::post('/school-years', function (Request $request) {
-
             $validated = $request->validate([
                 'name' => ['required', 'string', 'max:255', 'unique:academic_years,name'],
                 'start_date' => ['required', 'date'],
@@ -66,14 +97,11 @@ Route::middleware('auth')->group(function () {
 
             return redirect()->route('school-years.index')
                 ->with('success', 'Academic year created successfully.');
-
         })->name('school-years.store');
-
 
         // Grading Period Management
 
         Route::get('/grading-periods', function () {
-
             $gradingPeriods = GradingPeriod::with('academicYear')
                 ->orderBy('grade_level')
                 ->get();
@@ -84,33 +112,24 @@ Route::middleware('auth')->group(function () {
                 'gradingPeriods',
                 'schoolYears'
             ));
-
         })->name('grading-periods.index');
 
-
         Route::get('/grading-periods/create', function () {
-
             $schoolYears = AcademicYear::latest()->get();
 
             return view('grading-periods.create', compact('schoolYears'));
-
         })->name('grading-periods.create');
 
-
         Route::get('/grading-periods/{gradingPeriod}/edit', function (GradingPeriod $gradingPeriod) {
-
             $schoolYears = AcademicYear::latest()->get();
 
             return view('grading-periods.edit', compact(
                 'gradingPeriod',
                 'schoolYears'
             ));
-
         })->name('grading-periods.edit');
 
-
         Route::post('/grading-periods', function (Request $request) {
-
             $validated = $request->validate([
                 'academic_year_id' => ['required', 'exists:academic_years,id'],
                 'grade_level' => ['required', 'in:11,12'],
@@ -160,12 +179,9 @@ Route::middleware('auth')->group(function () {
 
             return redirect()->route('grading-periods.index')
                 ->with('success', 'Grading period created successfully.');
-
         })->name('grading-periods.store');
 
-
         Route::put('/grading-periods/{gradingPeriod}', function (Request $request, GradingPeriod $gradingPeriod) {
-
             $validated = $request->validate([
                 'academic_year_id' => ['required', 'exists:academic_years,id'],
                 'grade_level' => ['required', 'in:11,12'],
@@ -216,12 +232,9 @@ Route::middleware('auth')->group(function () {
 
             return redirect()->route('grading-periods.index')
                 ->with('success', 'Grading period updated successfully.');
-
         })->name('grading-periods.update');
 
-
         Route::delete('/grading-periods/{gradingPeriod}', function (GradingPeriod $gradingPeriod) {
-
             if ($gradingPeriod->gradeSheets()->exists()) {
                 return redirect()->route('grading-periods.index')
                     ->with('error', 'This grading period cannot be deleted because grade sheets are already associated with it.');
@@ -231,32 +244,21 @@ Route::middleware('auth')->group(function () {
 
             return redirect()->route('grading-periods.index')
                 ->with('success', 'Grading period deleted successfully.');
-
         })->name('grading-periods.destroy');
-
 
         // Grade Component Management
 
-        Route::get(
-            '/grading-periods/{gradingPeriod}/components',
-            [GradeComponentController::class, 'index']
-        )->name('grade-components.index');
+        Route::get('/grading-periods/{gradingPeriod}/components', [GradeComponentController::class, 'index'])
+            ->name('grade-components.index');
 
-        Route::post(
-            '/grading-periods/{gradingPeriod}/components',
-            [GradeComponentController::class, 'store']
-        )->name('grade-components.store');
+        Route::post('/grading-periods/{gradingPeriod}/components', [GradeComponentController::class, 'store'])
+            ->name('grade-components.store');
 
-        Route::put(
-            '/grading-periods/{gradingPeriod}/components/{gradeComponent}',
-            [GradeComponentController::class, 'update']
-        )->name('grade-components.update');
+        Route::put('/grading-periods/{gradingPeriod}/components/{gradeComponent}', [GradeComponentController::class, 'update'])
+            ->name('grade-components.update');
 
-        Route::delete(
-            '/grading-periods/{gradingPeriod}/components/{gradeComponent}',
-            [GradeComponentController::class, 'destroy']
-        )->name('grade-components.destroy');
-
+        Route::delete('/grading-periods/{gradingPeriod}/components/{gradeComponent}', [GradeComponentController::class, 'destroy'])
+            ->name('grade-components.destroy');
 
         // User Management
 
@@ -266,14 +268,11 @@ Route::middleware('auth')->group(function () {
             return view('users.index', compact('users'));
         })->name('users.index');
 
-
         Route::get('/users/create', function () {
             return view('users.create');
         })->name('users.create');
 
-
         Route::post('/users', function (Request $request) {
-
             $validated = $request->validate([
                 'name' => ['required', 'string', 'max:255'],
                 'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -291,17 +290,13 @@ Route::middleware('auth')->group(function () {
 
             return redirect()->route('users.index')
                 ->with('success', 'User account created successfully.');
-
         })->name('users.store');
-
 
         Route::get('/users/{user}/edit', function (User $user) {
             return view('users.edit', ['person' => $user]);
         })->name('users.edit');
 
-
         Route::put('/users/{user}', function (Request $request, User $user) {
-
             $validated = $request->validate([
                 'name' => ['required', 'string', 'max:255'],
                 'email' => ['required', 'email', 'max:255', 'unique:users,email,' . $user->id],
@@ -312,12 +307,9 @@ Route::middleware('auth')->group(function () {
 
             return redirect()->route('users.index')
                 ->with('success', 'User account updated successfully.');
-
         })->name('users.update');
 
-
         Route::patch('/users/{user}/status', function (User $user) {
-
             if ($user->id === auth()->id()) {
                 return redirect()->route('users.index')
                     ->with('error', 'You cannot deactivate your own account.');
@@ -329,9 +321,7 @@ Route::middleware('auth')->group(function () {
 
             return redirect()->route('users.index')
                 ->with('success', 'User status updated successfully.');
-
         })->name('users.status');
-
 
         // Subject Management
 
@@ -353,7 +343,6 @@ Route::middleware('auth')->group(function () {
         Route::patch('/subjects/{subject}/status', [SubjectController::class, 'toggleStatus'])
             ->name('subjects.status');
 
-
         // Section Management
 
         Route::get('/sections', [SectionController::class, 'index'])
@@ -374,7 +363,6 @@ Route::middleware('auth')->group(function () {
         Route::patch('/sections/{section}/status', [SectionController::class, 'toggleStatus'])
             ->name('sections.status');
 
-
         // Teacher Assignment Management
 
         Route::get('/teacher-assignments', [TeacherAssignmentController::class, 'index'])
@@ -389,30 +377,39 @@ Route::middleware('auth')->group(function () {
         Route::delete('/teacher-assignments/{teacherAssignment}', [TeacherAssignmentController::class, 'destroy'])
             ->name('teacher-assignments.destroy');
 
-
         // Admin Section Grade Review
 
-        Route::get(
-            '/admin/section-submissions',
-            [SectionSubmissionController::class, 'adminIndex']
-        )->name('admin.section-submissions.index');
+        Route::get('/admin/section-submissions', [SectionSubmissionController::class, 'adminIndex'])
+            ->name('admin.section-submissions.index');
 
-        Route::get(
-            '/admin/section-submissions/{sectionSubmission}',
-            [SectionSubmissionController::class, 'adminShow']
-        )->name('admin.section-submissions.show');
+        Route::get('/admin/section-submissions/{sectionSubmission}', [SectionSubmissionController::class, 'adminShow'])
+            ->name('admin.section-submissions.show');
 
-        Route::post(
-            '/admin/section-submissions/{sectionSubmission}/review',
-            [SectionSubmissionController::class, 'adminReview']
-        )->name('admin.section-submissions.review');
+        Route::post('/admin/section-submissions/{sectionSubmission}/review', [SectionSubmissionController::class, 'adminReview'])
+            ->name('admin.section-submissions.review');
 
+        // Deadline Management
+
+        Route::get('/deadlines', [DeadlineController::class, 'index'])
+            ->name('deadlines.index');
+
+        Route::get('/deadlines/create', [DeadlineController::class, 'create'])
+            ->name('deadlines.create');
+
+        Route::post('/deadlines', [DeadlineController::class, 'store'])
+            ->name('deadlines.store');
+
+        Route::get('/deadlines/{deadline}/edit', [DeadlineController::class, 'edit'])
+            ->name('deadlines.edit');
+
+        Route::put('/deadlines/{deadline}', [DeadlineController::class, 'update'])
+            ->name('deadlines.update');
+
+        Route::delete('/deadlines/{deadline}', [DeadlineController::class, 'destroy'])
+            ->name('deadlines.destroy');
     });
 
-
-    // =====================================================
     // STUDENT MANAGEMENT - ADMIN AND ADVISER
-    // =====================================================
 
     Route::get('/students', [StudentController::class, 'index'])
         ->name('students.index');
@@ -432,10 +429,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/students/{student}', [StudentController::class, 'destroy'])
         ->name('students.destroy');
 
-
-    // =====================================================
     // ADVISER SECTION SUBMISSION
-    // =====================================================
 
     Route::middleware('role:adviser')
         ->prefix('adviser')
@@ -445,22 +439,14 @@ Route::middleware('auth')->group(function () {
             Route::get('/sections', [SectionSubmissionController::class, 'index'])
                 ->name('sections.index');
 
-            Route::get(
-                '/sections/{section}/periods/{gradingPeriod}',
-                [SectionSubmissionController::class, 'show']
-            )->name('sections.show');
+            Route::get('/sections/{section}/periods/{gradingPeriod}', [SectionSubmissionController::class, 'show'])
+                ->name('sections.show');
 
-            Route::post(
-                '/sections/{section}/periods/{gradingPeriod}/submit',
-                [SectionSubmissionController::class, 'submit']
-            )->name('sections.submit');
-
+            Route::post('/sections/{section}/periods/{gradingPeriod}/submit', [SectionSubmissionController::class, 'submit'])
+                ->name('sections.submit');
         });
 
-
-    // =====================================================
     // GRADE SHEET MANAGEMENT - SUBJECT TEACHERS AND ADVISERS
-    // =====================================================
 
     Route::middleware('role:subject_teacher,adviser')->group(function () {
 
@@ -481,7 +467,5 @@ Route::middleware('auth')->group(function () {
 
         Route::post('/grades/{gradeSheet}/submit', [GradeSheetController::class, 'submit'])
             ->name('grades.submit');
-
     });
-
 });

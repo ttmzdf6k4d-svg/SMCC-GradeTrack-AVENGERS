@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AdviserAssignment;
+use App\Models\AuditLog;
 use App\Models\GradeSheet;
 use App\Models\GradingPeriod;
 use App\Models\Section;
@@ -95,9 +96,12 @@ class SectionSubmissionController extends Controller
     /**
      * Submit the complete section grade package to the administrator.
      */
-    public function submit(Section $section, GradingPeriod $gradingPeriod)
-    {
-        abort_unless(auth()->user()->role === 'adviser', 403);
+    public function submit(
+        Request $request,
+        Section $section,
+        GradingPeriod $gradingPeriod
+    ) {
+        abort_unless($request->user()->role === 'adviser', 403);
 
         $this->authorizeAdviser($section, $gradingPeriod);
 
@@ -181,6 +185,7 @@ class SectionSubmissionController extends Controller
         }
 
         DB::transaction(function () use (
+            $request,
             $section,
             $gradingPeriod,
             $existing
@@ -194,7 +199,7 @@ class SectionSubmissionController extends Controller
                 ],
                 [
                     'academic_year_id' => $section->academic_year_id,
-                    'adviser_id' => auth()->id(),
+                    'adviser_id' => $request->user()->id,
                     'status' => 'SUBMITTED',
                     'submitted_at' => now(),
                     'reviewed_at' => null,
@@ -204,11 +209,24 @@ class SectionSubmissionController extends Controller
             );
 
             $submission->histories()->create([
-                'actor_id' => auth()->id(),
+                'actor_id' => $request->user()->id,
                 'previous_status' => $previousStatus,
                 'new_status' => 'SUBMITTED',
                 'remarks' => 'Section grade package submitted to administrator.',
             ]);
+
+            $this->recordAudit(
+                $request,
+                'SECTION SUBMISSION SUBMITTED',
+                $submission,
+                [
+                    'section' => $section->name,
+                    'grading_period' => $gradingPeriod->name,
+                    'previous_status' => $previousStatus,
+                    'new_status' => 'SUBMITTED',
+                    'remarks' => 'Section grade package submitted to administrator.',
+                ]
+            );
         });
 
         return redirect()
@@ -278,7 +296,7 @@ class SectionSubmissionController extends Controller
         Request $request,
         SectionSubmission $sectionSubmission
     ) {
-        abort_unless(auth()->user()->role === 'admin', 403);
+        abort_unless($request->user()->role === 'admin', 403);
 
         if ($sectionSubmission->status !== 'SUBMITTED') {
             return redirect()
@@ -300,17 +318,19 @@ class SectionSubmissionController extends Controller
             : 'RETURNED';
 
         DB::transaction(function () use (
+            $request,
             $sectionSubmission,
             $validated,
             $newStatus
         ) {
             $previousStatus = $sectionSubmission->status;
+            $remarks = $validated['remarks'] ?? null;
 
             $sectionSubmission->update([
                 'status' => $newStatus,
                 'reviewed_at' => now(),
-                'reviewer_id' => auth()->id(),
-                'review_remarks' => $validated['remarks'] ?? null,
+                'reviewer_id' => $request->user()->id,
+                'review_remarks' => $remarks,
             ]);
 
             GradeSheet::where('section_id', $sectionSubmission->section_id)
@@ -318,16 +338,31 @@ class SectionSubmissionController extends Controller
                 ->update([
                     'status' => $newStatus,
                     'reviewed_at' => now(),
-                    'reviewer_id' => auth()->id(),
-                    'review_remarks' => $validated['remarks'] ?? null,
+                    'reviewer_id' => $request->user()->id,
+                    'review_remarks' => $remarks,
                 ]);
 
             $sectionSubmission->histories()->create([
-                'actor_id' => auth()->id(),
+                'actor_id' => $request->user()->id,
                 'previous_status' => $previousStatus,
                 'new_status' => $newStatus,
-                'remarks' => $validated['remarks'] ?? null,
+                'remarks' => $remarks,
             ]);
+
+            $this->recordAudit(
+                $request,
+                $newStatus === 'APPROVED'
+                    ? 'SECTION SUBMISSION APPROVED'
+                    : 'SECTION SUBMISSION RETURNED',
+                $sectionSubmission,
+                [
+                    'section' => $sectionSubmission->section->name,
+                    'grading_period' => $sectionSubmission->gradingPeriod->name,
+                    'previous_status' => $previousStatus,
+                    'new_status' => $newStatus,
+                    'remarks' => $remarks,
+                ]
+            );
         });
 
         $message = $newStatus === 'APPROVED'
@@ -337,6 +372,25 @@ class SectionSubmissionController extends Controller
         return redirect()
             ->route('admin.section-submissions.index')
             ->with('success', $message);
+    }
+
+    /**
+     * Record an action in the general audit log.
+     */
+    private function recordAudit(
+        Request $request,
+        string $action,
+        SectionSubmission $submission,
+        array $metadata = []
+    ): void {
+        AuditLog::create([
+            'actor_id' => $request->user()->id,
+            'action' => $action,
+            'subject_type' => SectionSubmission::class,
+            'subject_id' => $submission->id,
+            'metadata' => $metadata,
+            'ip_address' => $request->ip(),
+        ]);
     }
 
     /**

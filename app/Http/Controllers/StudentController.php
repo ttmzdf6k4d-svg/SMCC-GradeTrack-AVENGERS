@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AcademicYear;
 use App\Models\AdviserAssignment;
+use App\Models\AuditLog;
 use App\Models\Enrollment;
 use App\Models\Section;
 use App\Models\Student;
@@ -87,6 +88,25 @@ class StudentController extends Controller
             ->exists();
 
         abort_unless($hasAccess, 403);
+    }
+
+    /**
+     * Record a student-related action in the audit log.
+     */
+    private function recordAudit(
+        Request $request,
+        string $action,
+        Student $student,
+        array $metadata = []
+    ): void {
+        AuditLog::create([
+            'actor_id' => $request->user()->id,
+            'action' => $action,
+            'subject_type' => Student::class,
+            'subject_id' => $student->id,
+            'metadata' => $metadata,
+            'ip_address' => $request->ip(),
+        ]);
     }
 
     /**
@@ -184,7 +204,7 @@ class StudentController extends Controller
             403
         );
 
-        DB::transaction(function () use ($validated) {
+        DB::transaction(function () use ($validated, $request) {
             $student = Student::create([
                 'student_number' => $validated['student_number'],
                 'first_name' => $validated['first_name'],
@@ -198,6 +218,23 @@ class StudentController extends Controller
                 'section_id' => $validated['section_id'],
                 'academic_year_id' => $validated['academic_year_id'],
             ]);
+
+            $this->recordAudit(
+                $request,
+                'STUDENT CREATED',
+                $student,
+                [
+                    'student_number' => $student->student_number,
+                    'student_name' => trim(
+                        $student->first_name . ' ' .
+                        ($student->middle_name ? $student->middle_name . ' ' : '') .
+                        $student->last_name
+                    ),
+                    'enrollment_status' => $student->enrollment_status,
+                    'section_id' => (int) $validated['section_id'],
+                    'academic_year_id' => (int) $validated['academic_year_id'],
+                ]
+            );
         });
 
         return redirect()
@@ -261,7 +298,17 @@ class StudentController extends Controller
             403
         );
 
-        DB::transaction(function () use ($validated, $student) {
+        DB::transaction(function () use ($validated, $student, $request) {
+            $previousEnrollment = $student->enrollments()
+                ->where('academic_year_id', $validated['academic_year_id'])
+                ->first();
+
+            $previousData = [
+                'student_number' => $student->student_number,
+                'enrollment_status' => $student->enrollment_status,
+                'section_id' => $previousEnrollment?->section_id,
+            ];
+
             $student->update([
                 'student_number' => $validated['student_number'],
                 'first_name' => $validated['first_name'],
@@ -279,6 +326,27 @@ class StudentController extends Controller
                     'section_id' => $validated['section_id'],
                 ]
             );
+
+            $this->recordAudit(
+                $request,
+                'STUDENT UPDATED',
+                $student,
+                [
+                    'student_number' => $student->student_number,
+                    'student_name' => trim(
+                        $student->first_name . ' ' .
+                        ($student->middle_name ? $student->middle_name . ' ' : '') .
+                        $student->last_name
+                    ),
+                    'previous_data' => $previousData,
+                    'new_data' => [
+                        'student_number' => $student->student_number,
+                        'enrollment_status' => $student->enrollment_status,
+                        'section_id' => (int) $validated['section_id'],
+                        'academic_year_id' => (int) $validated['academic_year_id'],
+                    ],
+                ]
+            );
         });
 
         return redirect()
@@ -289,12 +357,31 @@ class StudentController extends Controller
     /**
      * Archive a student using soft deletion.
      */
-    public function destroy(Student $student)
+    public function destroy(Request $request, Student $student)
     {
         $this->authorizeStudentManagement();
         $this->authorizeStudent($student);
 
-        $student->delete();
+        $studentData = [
+            'student_number' => $student->student_number,
+            'student_name' => trim(
+                $student->first_name . ' ' .
+                ($student->middle_name ? $student->middle_name . ' ' : '') .
+                $student->last_name
+            ),
+            'enrollment_status' => $student->enrollment_status,
+        ];
+
+        DB::transaction(function () use ($student, $request, $studentData) {
+            $this->recordAudit(
+                $request,
+                'STUDENT ARCHIVED',
+                $student,
+                $studentData
+            );
+
+            $student->delete();
+        });
 
         return redirect()
             ->route('students.index')
