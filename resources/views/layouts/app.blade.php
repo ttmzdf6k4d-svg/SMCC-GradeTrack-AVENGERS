@@ -155,6 +155,13 @@
                         Teacher Assignment Management
                     </a>
 
+                    <a
+                        class="nav-link {{ request()->routeIs('adviser-assignments.*') ? 'active' : '' }}"
+                        href="{{ route('adviser-assignments.index') }}"
+                    >
+                        Adviser Assignment Management
+                    </a>
+
                     <div class="nav-section">Academic Management</div>
 
                     <a
@@ -194,7 +201,7 @@
 
                 @endif
 
-                @if(in_array(auth()->user()->role, ['admin', 'adviser']))
+                @if(auth()->user()->role === 'admin')
 
                     <div class="nav-section">Student Records</div>
 
@@ -203,6 +210,17 @@
                         href="{{ route('students.index') }}"
                     >
                         Student Management
+                    </a>
+
+                @elseif(auth()->user()->role === 'adviser')
+
+                    <div class="nav-section">My Advisory Section</div>
+
+                    <a
+                        class="nav-link {{ request()->routeIs('students.*') ? 'active' : '' }}"
+                        href="{{ route('students.index') }}"
+                    >
+                        My Section Students
                     </a>
 
                 @endif

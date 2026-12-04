@@ -26,6 +26,7 @@
             <h5 class="fw-bold mb-3">Submission Information</h5>
 
             <div class="row g-3">
+
                 <div class="col-md-4">
                     <small class="text-muted">Section</small>
                     <div class="fw-semibold">
@@ -80,22 +81,50 @@
                 <div class="col-md-4">
                     <small class="text-muted">Submission Status</small>
                     <div>
-                        <span class="badge bg-warning text-dark">
+                        @php
+                            $submissionBadge = match($sectionSubmission->status) {
+                                'SUBMITTED' => 'bg-primary',
+                                'APPROVED' => 'bg-success',
+                                'RETURNED' => 'bg-danger',
+                                default => 'bg-secondary',
+                            };
+                        @endphp
+
+                        <span class="badge {{ $submissionBadge }}">
                             {{ $sectionSubmission->status }}
                         </span>
                     </div>
                 </div>
+
             </div>
         </div>
     </div>
 
     {{-- Subject Grade Sheets --}}
-    <h5 class="fw-bold mb-3">Submitted Subject Grades</h5>
+    <h5 class="fw-bold mb-2">Subject Grade Sheets</h5>
+
+    <p class="text-muted mb-3">
+        Previously approved subject grade sheets remain approved and locked.
+        Only subject grade sheets marked SUBMITTED are included in this review.
+    </p>
 
     @forelse($gradeSheets as $sheet)
+
+        @php
+            $sheetBadge = match($sheet->status) {
+                'SUBMITTED' => 'bg-primary',
+                'APPROVED' => 'bg-success',
+                'RETURNED' => 'bg-danger',
+                'DRAFT' => 'bg-secondary',
+                default => 'bg-warning text-dark',
+            };
+        @endphp
+
         <div class="card border-0 shadow-sm mb-4">
+
             <div class="card-header bg-white py-3">
                 <div class="d-flex justify-content-between align-items-center">
+
                     <div>
                         <h6 class="fw-bold mb-1">
                             {{ $sheet->subject->name }}
@@ -107,15 +136,34 @@
                         </small>
                     </div>
 
-                    <span class="badge bg-success">
-                        {{ $sheet->status }}
-                    </span>
+                    <div class="text-end">
+                        <span class="badge {{ $sheetBadge }}">
+                            {{ $sheet->status }}
+                        </span>
+
+                        @if($sheet->status === 'APPROVED')
+                            <small class="d-block text-success mt-1">
+                                Previously approved — locked
+                            </small>
+                        @elseif($sheet->status === 'SUBMITTED')
+                            <small class="d-block text-primary mt-1">
+                                Included in this review
+                            </small>
+                        @elseif($sheet->status === 'RETURNED')
+                            <small class="d-block text-danger mt-1">
+                                Returned for correction
+                            </small>
+                        @endif
+                    </div>
+
                 </div>
             </div>
 
             <div class="card-body">
+
                 <div class="table-responsive">
                     <table class="table table-hover align-middle">
+
                         <thead>
                             <tr>
                                 <th>Student Number</th>
@@ -126,7 +174,9 @@
                         </thead>
 
                         <tbody>
+
                             @forelse($sheet->entries as $entry)
+
                                 <tr>
                                     <td>
                                         {{ $entry->student->student_number ?? '—' }}
@@ -151,33 +201,46 @@
                                         {{ $entry->remarks ?? '—' }}
                                     </td>
                                 </tr>
+
                             @empty
+
                                 <tr>
-                                    <td colspan="4" class="text-center text-muted py-3">
+                                    <td colspan="4"
+                                        class="text-center text-muted py-3">
                                         No student grades found.
                                     </td>
                                 </tr>
+
                             @endforelse
+
                         </tbody>
+
                     </table>
                 </div>
+
             </div>
         </div>
+
     @empty
+
         <div class="alert alert-warning">
             No subject grade sheets were found for this submission.
         </div>
+
     @endforelse
 
     {{-- Administrator Review --}}
     @if($sectionSubmission->status === 'SUBMITTED')
+
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body">
+
                 <h5 class="fw-bold mb-2">Administrator Decision</h5>
 
                 <p class="text-muted">
-                    Approve the complete section submission or return it
-                    to the Adviser with remarks for correction.
+                    Approve the newly submitted subject grade sheets or return
+                    them to the Adviser with remarks for correction.
+                    Previously approved subject grade sheets will not be changed.
                 </p>
 
                 <form method="POST"
@@ -211,12 +274,13 @@
                     @enderror
 
                     <div class="d-flex flex-wrap gap-2">
+
                         <button
                             type="submit"
                             name="decision"
                             value="approve"
                             class="btn btn-success"
-                            onclick="return confirm('Are you sure you want to approve all grades in this section?')"
+                            onclick="return confirm('Are you sure you want to approve the submitted subject grade sheets?')"
                         >
                             Approve Section Grades
                         </button>
@@ -226,21 +290,28 @@
                             name="decision"
                             value="return"
                             class="btn btn-danger"
-                            onclick="return confirm('Are you sure you want to return this section submission to the Adviser?')"
+                            onclick="return confirm('Are you sure you want to return the submitted subject grade sheets to the Adviser?')"
                         >
                             Return to Adviser
                         </button>
+
                     </div>
+
                 </form>
+
             </div>
         </div>
+
     @else
+
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body">
+
                 <h5 class="fw-bold">Review Completed</h5>
 
                 <p class="mb-1">
-                    Status: <strong>{{ $sectionSubmission->status }}</strong>
+                    Status:
+                    <strong>{{ $sectionSubmission->status }}</strong>
                 </p>
 
                 <p class="mb-1">
@@ -252,8 +323,10 @@
                     Remarks:
                     {{ $sectionSubmission->review_remarks ?? 'None' }}
                 </p>
+
             </div>
         </div>
+
     @endif
 
 </div>

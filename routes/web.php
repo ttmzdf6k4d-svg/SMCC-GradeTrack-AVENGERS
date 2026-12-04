@@ -12,6 +12,7 @@ use App\Http\Controllers\SectionController;
 use App\Http\Controllers\StudentController;
 use App\Http\Controllers\GradeSheetController;
 use App\Http\Controllers\TeacherAssignmentController;
+use App\Http\Controllers\AdviserAssignmentController;
 use App\Http\Controllers\GradeComponentController;
 use App\Http\Controllers\SectionSubmissionController;
 use App\Http\Controllers\AuditTrailController;
@@ -376,6 +377,20 @@ Route::middleware('auth')->group(function () {
 
         Route::delete('/teacher-assignments/{teacherAssignment}', [TeacherAssignmentController::class, 'destroy'])
             ->name('teacher-assignments.destroy');
+
+        // Adviser Assignment Management
+
+        Route::get('/adviser-assignments', [AdviserAssignmentController::class, 'index'])
+            ->name('adviser-assignments.index');
+
+        Route::get('/adviser-assignments/create', [AdviserAssignmentController::class, 'create'])
+            ->name('adviser-assignments.create');
+
+        Route::post('/adviser-assignments', [AdviserAssignmentController::class, 'store'])
+            ->name('adviser-assignments.store');
+
+        Route::delete('/adviser-assignments/{adviserAssignment}', [AdviserAssignmentController::class, 'destroy'])
+            ->name('adviser-assignments.destroy');
 
         // Admin Section Grade Review
 

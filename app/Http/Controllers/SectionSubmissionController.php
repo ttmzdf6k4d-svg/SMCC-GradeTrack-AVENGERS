@@ -95,6 +95,9 @@ class SectionSubmissionController extends Controller
 
     /**
      * Submit the complete section grade package to the administrator.
+     *
+     * Previously approved grade sheets remain approved. Only newly
+     * submitted or resubmitted grade sheets are included for review.
      */
     public function submit(
         Request $request,
@@ -134,6 +137,8 @@ class SectionSubmissionController extends Controller
             );
         }
 
+        $hasNewSubmissions = false;
+
         foreach ($assignments as $assignment) {
             $sheet = GradeSheet::with('entries')
                 ->where('grading_period_id', $gradingPeriod->id)
@@ -142,12 +147,32 @@ class SectionSubmissionController extends Controller
                 ->where('teacher_id', $assignment->teacher_id)
                 ->first();
 
-            if (!$sheet || $sheet->status !== 'SUBMITTED') {
+            if (!$sheet) {
                 return back()->with(
                     'error',
-                    'Every assigned subject teacher must submit their grade sheet before the section can be submitted.'
+                    'A subject grade sheet has not yet been created. Every assigned subject must have a grade sheet.'
                 );
             }
+
+            /*
+             * Previously approved sheets are already complete.
+             * Do not require teachers to resubmit them.
+             */
+            if ($sheet->status === 'APPROVED') {
+                continue;
+            }
+
+            /*
+             * New or corrected sheets must be submitted by the teacher.
+             */
+            if ($sheet->status !== 'SUBMITTED') {
+                return back()->with(
+                    'error',
+                    'Every new or returned subject grade sheet must be submitted by its teacher before the section can be submitted.'
+                );
+            }
+
+            $hasNewSubmissions = true;
 
             foreach ($studentIds as $studentId) {
                 $entry = $sheet->entries->firstWhere(
@@ -170,6 +195,17 @@ class SectionSubmissionController extends Controller
             }
         }
 
+        /*
+         * Prevent the Adviser from repeatedly submitting an already
+         * approved section when no new subject grades are awaiting review.
+         */
+        if (!$hasNewSubmissions) {
+            return back()->with(
+                'error',
+                'There are no new submitted subject grade sheets to forward to the Admin.'
+            );
+        }
+
         $existing = SectionSubmission::where(
             'grading_period_id',
             $gradingPeriod->id
@@ -177,10 +213,10 @@ class SectionSubmissionController extends Controller
             ->where('section_id', $section->id)
             ->first();
 
-        if ($existing && $existing->status === 'APPROVED') {
+        if ($existing && $existing->status === 'SUBMITTED') {
             return back()->with(
                 'error',
-                'This section submission has already been approved.'
+                'This section submission is already awaiting Admin review.'
             );
         }
 
@@ -208,11 +244,15 @@ class SectionSubmissionController extends Controller
                 ]
             );
 
+            $remarks = $previousStatus === 'APPROVED'
+                ? 'Additional subject grade sheets submitted for review. Previously approved grade sheets remain unchanged.'
+                : 'Section grade package submitted to administrator.';
+
             $submission->histories()->create([
                 'actor_id' => $request->user()->id,
                 'previous_status' => $previousStatus,
                 'new_status' => 'SUBMITTED',
-                'remarks' => 'Section grade package submitted to administrator.',
+                'remarks' => $remarks,
             ]);
 
             $this->recordAudit(
@@ -224,7 +264,7 @@ class SectionSubmissionController extends Controller
                     'grading_period' => $gradingPeriod->name,
                     'previous_status' => $previousStatus,
                     'new_status' => 'SUBMITTED',
-                    'remarks' => 'Section grade package submitted to administrator.',
+                    'remarks' => $remarks,
                 ]
             );
         });
@@ -258,7 +298,7 @@ class SectionSubmissionController extends Controller
     }
 
     /**
-     * Display a submitted section and all its subject grades for review.
+     * Display all subject grade sheets for administrator review.
      */
     public function adminShow(SectionSubmission $sectionSubmission)
     {
@@ -291,6 +331,9 @@ class SectionSubmissionController extends Controller
 
     /**
      * Approve or return a section submission.
+     *
+     * Only grade sheets currently submitted are affected.
+     * Previously approved grade sheets remain approved and locked.
      */
     public function adminReview(
         Request $request,
@@ -333,8 +376,14 @@ class SectionSubmissionController extends Controller
                 'review_remarks' => $remarks,
             ]);
 
+            /*
+             * IMPORTANT:
+             * Update only currently submitted grade sheets.
+             * Never change previously approved grade sheets.
+             */
             GradeSheet::where('section_id', $sectionSubmission->section_id)
                 ->where('grading_period_id', $sectionSubmission->grading_period_id)
+                ->where('status', 'SUBMITTED')
                 ->update([
                     'status' => $newStatus,
                     'reviewed_at' => now(),

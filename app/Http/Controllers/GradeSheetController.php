@@ -142,8 +142,7 @@ class GradeSheetController extends Controller
 
     /**
      * Display a grade sheet.
-     * Teachers can view their own sheets.
-     * Advisers can view sheets from their assigned sections.
+     * Advisers may view sheets from their assigned sections.
      */
     public function show(Request $request, GradeSheet $gradeSheet)
     {
@@ -174,26 +173,54 @@ class GradeSheetController extends Controller
         $readOnly = $request->user()->role === 'adviser'
             && $gradeSheet->teacher_id != $request->user()->id;
 
+        $hasEditableStudents = false;
+        $hasAdditionalEntries = false;
+
+        foreach ($students as $student) {
+            $entry = $entries->get($student->id);
+
+            if (in_array($gradeSheet->status, ['DRAFT', 'RETURNED'], true)) {
+                $hasEditableStudents = true;
+            }
+
+            if (
+                $gradeSheet->status === 'APPROVED'
+                && !$readOnly
+            ) {
+                if (!$entry || $this->isAdditionalEntry($gradeSheet, $entry)) {
+                    $hasEditableStudents = true;
+                }
+
+                if ($entry && $this->isAdditionalEntry($gradeSheet, $entry)) {
+                    $hasAdditionalEntries = true;
+                }
+            }
+        }
+
         return view('grades.show', compact(
             'gradeSheet',
             'students',
             'entries',
-            'readOnly'
+            'readOnly',
+            'hasEditableStudents',
+            'hasAdditionalEntries'
         ));
     }
 
     /**
-     * Save one final grade per student as a draft.
-     * Only the assigned subject teacher may do this.
+     * Save grades as a draft.
+     *
+     * For approved sheets, only newly added students or previously
+     * saved additional entries may be edited.
      */
     public function saveDraft(Request $request, GradeSheet $gradeSheet)
     {
         $this->authorizeTeacher($request, $gradeSheet);
 
         abort_unless(
-            in_array($gradeSheet->status, ['DRAFT', 'RETURNED'], true),
+            in_array($gradeSheet->status, ['DRAFT', 'RETURNED', 'APPROVED'], true),
             403,
-            'This grade sheet can no longer be edited.'
+            'This grade sheet cannot be edited in its current status.'
         );
 
         $studentIds = Enrollment::where('section_id', $gradeSheet->section_id)
@@ -214,9 +241,32 @@ class GradeSheetController extends Controller
             $gradeSheet
         ) {
             foreach ($validated['grades'] as $studentId => $finalGrade) {
-                if (!$studentIds->contains((int) $studentId)) {
+                $studentId = (int) $studentId;
+
+                if (!$studentIds->contains($studentId)) {
                     throw ValidationException::withMessages([
                         'grades' => 'A submitted student does not belong to this section.',
+                    ]);
+                }
+
+                $existingEntry = GradeEntry::where(
+                    'grade_sheet_id',
+                    $gradeSheet->id
+                )
+                    ->where('student_id', $studentId)
+                    ->first();
+
+                /*
+                 * An approved grade sheet must never overwrite
+                 * an existing previously approved student grade.
+                 */
+                if (
+                    $gradeSheet->status === 'APPROVED'
+                    && $existingEntry
+                    && !$this->isAdditionalEntry($gradeSheet, $existingEntry)
+                ) {
+                    throw ValidationException::withMessages([
+                        'grades' => 'Previously approved student grades cannot be changed.',
                     ]);
                 }
 
@@ -244,19 +294,29 @@ class GradeSheetController extends Controller
             }
         });
 
+        $action = $gradeSheet->status === 'APPROVED'
+            ? 'ADDITIONAL STUDENT GRADES SAVED'
+            : 'GRADE SHEET DRAFT SAVED';
+
         $this->recordAudit(
             $request,
-            'GRADE SHEET DRAFT SAVED',
+            $action,
             $gradeSheet,
             [
                 'section_id' => $gradeSheet->section_id,
                 'subject_id' => $gradeSheet->subject_id,
                 'grading_period_id' => $gradeSheet->grading_period_id,
                 'students_updated' => count($validated['grades']),
+                'sheet_status' => $gradeSheet->status,
             ]
         );
 
-        return back()->with('success', 'Final grades saved as draft.');
+        return back()->with(
+            'success',
+            $gradeSheet->status === 'APPROVED'
+                ? 'Additional student grades saved. Previously approved grades remain unchanged.'
+                : 'Final grades saved as draft.'
+        );
     }
 
     /**
@@ -267,7 +327,7 @@ class GradeSheetController extends Controller
         $this->authorizeTeacher($request, $gradeSheet);
 
         abort_unless(
-            in_array($gradeSheet->status, ['DRAFT', 'RETURNED'], true),
+            in_array($gradeSheet->status, ['DRAFT', 'RETURNED', 'APPROVED'], true),
             403,
             'This grade sheet cannot be submitted in its current status.'
         );
@@ -311,6 +371,22 @@ class GradeSheetController extends Controller
             }
         }
 
+        /*
+         * An approved sheet can only be resubmitted when it contains
+         * at least one additional student grade entered after approval.
+         */
+        if ($gradeSheet->status === 'APPROVED') {
+            $hasAdditionalEntries = $entries->contains(
+                fn ($entry) => $this->isAdditionalEntry($gradeSheet, $entry)
+            );
+
+            if (!$hasAdditionalEntries) {
+                throw ValidationException::withMessages([
+                    'grades' => 'There are no additional student grades to submit.',
+                ]);
+            }
+        }
+
         DB::transaction(function () use ($gradeSheet, $request) {
             $previous = $gradeSheet->status;
 
@@ -325,12 +401,16 @@ class GradeSheetController extends Controller
                 'actor_id' => $request->user()->id,
                 'previous_status' => $previous,
                 'new_status' => 'SUBMITTED',
-                'remarks' => null,
+                'remarks' => $previous === 'APPROVED'
+                    ? 'Additional grades for newly added students submitted. Previously approved grades remain unchanged.'
+                    : null,
             ]);
 
             $this->recordAudit(
                 $request,
-                'GRADE SHEET SUBMITTED',
+                $previous === 'APPROVED'
+                    ? 'ADDITIONAL STUDENT GRADES SUBMITTED'
+                    : 'GRADE SHEET SUBMITTED',
                 $gradeSheet,
                 [
                     'previous_status' => $previous,
@@ -343,7 +423,26 @@ class GradeSheetController extends Controller
         });
 
         return redirect()->route('grades.index')
-            ->with('success', 'Grade sheet submitted to the Adviser.');
+            ->with(
+                'success',
+                'Grade sheet submitted to the Adviser for review.'
+            );
+    }
+
+    /**
+     * Determine whether an entry was added after the sheet was approved.
+     */
+    private function isAdditionalEntry(
+        GradeSheet $gradeSheet,
+        GradeEntry $entry
+    ): bool {
+        if (!$gradeSheet->reviewed_at || !$entry->created_at) {
+            return false;
+        }
+
+        return $entry->created_at->greaterThanOrEqualTo(
+            $gradeSheet->reviewed_at
+        );
     }
 
     /**
@@ -375,7 +474,6 @@ class GradeSheetController extends Controller
         $user = $request->user();
 
         if ($user->role === 'subject_teacher' || $user->role === 'adviser') {
-
             if ($gradeSheet->teacher_id == $user->id) {
                 $assignmentExists = TeacherAssignment::where(
                     'teacher_id',
@@ -391,8 +489,6 @@ class GradeSheetController extends Controller
                 return;
             }
 
-            // An Adviser may view another teacher's sheet
-            // only when the section is assigned to that Adviser.
             if ($user->role === 'adviser') {
                 $adviserAssignmentExists = AdviserAssignment::where(
                     'adviser_id',
@@ -412,7 +508,7 @@ class GradeSheetController extends Controller
     }
 
     /**
-     * Ensure the logged-in subject teacher owns the grade sheet.
+     * Ensure the logged-in teacher owns the grade sheet.
      */
     private function authorizeTeacher(
         Request $request,

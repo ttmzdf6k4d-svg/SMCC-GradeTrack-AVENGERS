@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AcademicYear;
 use App\Models\AdviserAssignment;
 use App\Models\AuditLog;
 use App\Models\Enrollment;
@@ -26,7 +25,7 @@ class StudentController extends Controller
     }
 
     /**
-     * Get the sections and academic years an adviser can manage.
+     * Get the sections an administrator or adviser can manage.
      */
     private function getAllowedAssignments()
     {
@@ -37,11 +36,26 @@ class StudentController extends Controller
                 ->get();
         }
 
-        return AdviserAssignment::with(['section.academicYear'])
-            ->where('adviser_id', auth()->id())
+        return Section::with('academicYear')
+            ->whereIn(
+                'id',
+                AdviserAssignment::where('adviser_id', auth()->id())
+                    ->select('section_id')
+            )
+            ->whereIn(
+                'academic_year_id',
+                AdviserAssignment::where('adviser_id', auth()->id())
+                    ->select('academic_year_id')
+            )
+            ->orderBy('grade_level')
+            ->orderBy('name')
             ->get()
-            ->pluck('section')
-            ->filter();
+            ->filter(function ($section) {
+                return AdviserAssignment::where('adviser_id', auth()->id())
+                    ->where('section_id', $section->id)
+                    ->where('academic_year_id', $section->academic_year_id)
+                    ->exists();
+            });
     }
 
     /**
@@ -74,6 +88,8 @@ class StudentController extends Controller
             'adviser_id',
             auth()->id()
         )->get();
+
+        abort_if($assignments->isEmpty(), 403);
 
         $hasAccess = $student->enrollments()
             ->where(function ($query) use ($assignments) {
@@ -127,17 +143,21 @@ class StudentController extends Controller
                 auth()->id()
             )->get();
 
-            $students->whereHas('enrollments', function ($query) use ($assignments) {
-                $query->where(function ($subQuery) use ($assignments) {
-                    foreach ($assignments as $assignment) {
-                        $subQuery->orWhere(function ($nested) use ($assignment) {
-                            $nested
-                                ->where('section_id', $assignment->section_id)
-                                ->where('academic_year_id', $assignment->academic_year_id);
-                        });
-                    }
+            if ($assignments->isEmpty()) {
+                $students->whereRaw('1 = 0');
+            } else {
+                $students->whereHas('enrollments', function ($query) use ($assignments) {
+                    $query->where(function ($subQuery) use ($assignments) {
+                        foreach ($assignments as $assignment) {
+                            $subQuery->orWhere(function ($nested) use ($assignment) {
+                                $nested
+                                    ->where('section_id', $assignment->section_id)
+                                    ->where('academic_year_id', $assignment->academic_year_id);
+                            });
+                        }
+                    });
                 });
-            });
+            }
         }
 
         if ($request->filled('search')) {

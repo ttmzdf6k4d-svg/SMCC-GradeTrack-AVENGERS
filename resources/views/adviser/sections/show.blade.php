@@ -4,6 +4,22 @@
 @section('content')
 <div class="container-fluid">
 
+    @php
+        $hasSubmittedSheets = $assignments->contains(function ($assignment) {
+            return $assignment->gradeSheet
+                && $assignment->gradeSheet->status === 'SUBMITTED';
+        });
+
+        $statusClass = $sectionSubmission
+            ? match($sectionSubmission->status) {
+                'SUBMITTED' => 'bg-primary',
+                'APPROVED' => 'bg-success',
+                'RETURNED' => 'bg-danger',
+                default => 'bg-secondary',
+            }
+            : 'bg-secondary';
+    @endphp
+
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <h2 class="fw-bold mb-1">Section Grade Review</h2>
@@ -47,15 +63,6 @@
                 <div class="mt-3">
                     <strong>Section Submission Status:</strong>
 
-                    @php
-                        $statusClass = match($sectionSubmission->status) {
-                            'SUBMITTED' => 'bg-primary',
-                            'APPROVED' => 'bg-success',
-                            'RETURNED' => 'bg-danger',
-                            default => 'bg-secondary',
-                        };
-                    @endphp
-
                     <span class="badge {{ $statusClass }}">
                         {{ $sectionSubmission->status }}
                     </span>
@@ -71,7 +78,6 @@
 
         </div>
     </div>
-
 
     <div class="card border-0 shadow-sm">
 
@@ -144,6 +150,20 @@
                                         <span class="badge {{ $badgeClass }}">
                                             {{ $status }}
                                         </span>
+
+                                        @if($status === 'APPROVED')
+                                            <small class="d-block text-success mt-1">
+                                                Previously approved and locked
+                                            </small>
+                                        @elseif($status === 'SUBMITTED')
+                                            <small class="d-block text-primary mt-1">
+                                                Awaiting Admin review
+                                            </small>
+                                        @elseif($status === 'RETURNED')
+                                            <small class="d-block text-danger mt-1">
+                                                Teacher must correct and resubmit
+                                            </small>
+                                        @endif
                                     </td>
 
                                     <td>
@@ -178,10 +198,12 @@
         </div>
     </div>
 
-
     <div class="d-flex justify-content-end mt-4">
 
-        @if(!$sectionSubmission || $sectionSubmission->status === 'RETURNED')
+        @if(
+            $hasSubmittedSheets &&
+            (!$sectionSubmission || in_array($sectionSubmission->status, ['RETURNED', 'APPROVED']))
+        )
 
             <form
                 action="{{ route('adviser.sections.submit', [
@@ -189,25 +211,35 @@
                     'gradingPeriod' => $gradingPeriod->id
                 ]) }}"
                 method="POST"
-                onsubmit="return confirm('Submit all subject grade sheets in this section to the Admin?');"
+                onsubmit="return confirm('Submit the new or corrected subject grade sheets in this section to the Admin?');"
             >
                 @csrf
 
                 <button type="submit" class="btn btn-primary btn-lg">
-                    Submit Section to Admin
+                    @if($sectionSubmission && $sectionSubmission->status === 'APPROVED')
+                        Resubmit Additional Subject Grades to Admin
+                    @else
+                        Submit Section to Admin
+                    @endif
                 </button>
             </form>
 
-        @elseif($sectionSubmission->status === 'SUBMITTED')
+        @elseif($sectionSubmission && $sectionSubmission->status === 'SUBMITTED')
 
             <button class="btn btn-secondary btn-lg" disabled>
                 Already Submitted to Admin
             </button>
 
-        @elseif($sectionSubmission->status === 'APPROVED')
+        @elseif($sectionSubmission && $sectionSubmission->status === 'APPROVED')
 
             <button class="btn btn-success btn-lg" disabled>
-                Section Approved
+                Section Approved — No New Submissions
+            </button>
+
+        @else
+
+            <button class="btn btn-secondary btn-lg" disabled>
+                Waiting for Subject Teachers to Submit
             </button>
 
         @endif
