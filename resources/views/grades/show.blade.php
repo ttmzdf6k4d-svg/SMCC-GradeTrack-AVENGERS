@@ -7,7 +7,17 @@
 @section('content')
 
 @php
-    $canEdit = in_array($gradeSheet->status, ['DRAFT', 'RETURNED']);
+    $normalEditing = in_array($gradeSheet->status, ['DRAFT', 'RETURNED'], true);
+
+    $canSave = !$readOnly && (
+        $normalEditing ||
+        ($gradeSheet->status === 'APPROVED' && $hasEditableStudents)
+    );
+
+    $canSubmit = !$readOnly && (
+        $normalEditing ||
+        ($gradeSheet->status === 'APPROVED' && $hasAdditionalEntries)
+    );
 @endphp
 
 <div class="card stat-card p-4 mb-4">
@@ -34,6 +44,14 @@
         </span>
     </div>
 
+    @if($gradeSheet->status === 'APPROVED')
+        <div class="alert alert-info mt-3 mb-0">
+            <strong>Approved Grade Sheet:</strong>
+            Previously approved student grades are locked.
+            Only students added after the approval can receive additional grades.
+        </div>
+    @endif
+
     @if($gradeSheet->review_remarks)
         <div class="alert alert-warning mt-3 mb-0">
             <strong>Reviewer's Remarks:</strong>
@@ -46,6 +64,12 @@
 @if(session('success'))
     <div class="alert alert-success">
         {{ session('success') }}
+    </div>
+@endif
+
+@if(session('error'))
+    <div class="alert alert-danger">
+        {{ session('error') }}
     </div>
 @endif
 
@@ -107,15 +131,37 @@
                             @php
                                 $entry = $entries->get($student->id);
                                 $savedGrade = $entry?->final_grade;
+
+                                $isAdditionalEntry = $gradeSheet->status === 'APPROVED'
+                                    && $entry
+                                    && $gradeSheet->reviewed_at
+                                    && $entry->created_at
+                                    && $entry->created_at->greaterThanOrEqualTo($gradeSheet->reviewed_at);
+
+                                $canEditStudent = !$readOnly && (
+                                    $normalEditing ||
+                                    (
+                                        $gradeSheet->status === 'APPROVED'
+                                        && (!$entry || $isAdditionalEntry)
+                                    )
+                                );
                             @endphp
 
                             <tr>
                                 <td>{{ $student->student_number }}</td>
 
-                                <td>{{ $student->full_name }}</td>
+                                <td>
+                                    {{ $student->full_name }}
+
+                                    @if($isAdditionalEntry)
+                                        <span class="badge text-bg-info ms-1">
+                                            Additional Grade
+                                        </span>
+                                    @endif
+                                </td>
 
                                 <td>
-                                    @if($canEdit)
+                                    @if($canEditStudent)
 
                                         <input
                                             type="number"
@@ -156,7 +202,7 @@
 
             </div>
 
-            @if($canEdit)
+            @if($canSave)
 
                 <div class="d-flex justify-content-end gap-2 mt-3">
 
@@ -165,7 +211,7 @@
                     </a>
 
                     <button type="submit" class="btn btn-primary">
-                        Save Draft
+                        {{ $gradeSheet->status === 'APPROVED' ? 'Save Additional Grades' : 'Save Draft' }}
                     </button>
 
                 </div>
@@ -178,26 +224,33 @@
 
 </div>
 
-@if($canEdit && $students->isNotEmpty())
+@if($canSubmit && $students->isNotEmpty())
 
     <div class="card stat-card p-4 mt-4">
 
-        <h5 class="mb-2">Submit Grade Sheet</h5>
+        <h5 class="mb-2">
+            {{ $gradeSheet->status === 'APPROVED' ? 'Submit Additional Student Grades' : 'Submit Grade Sheet' }}
+        </h5>
 
         <p class="muted">
-            Make sure every enrolled student has a valid final grade
-            before submitting this grade sheet to the Adviser.
+            @if($gradeSheet->status === 'APPROVED')
+                Submit the additional grades for newly added students to the Adviser.
+                Previously approved student grades will remain unchanged.
+            @else
+                Make sure every enrolled student has a valid final grade
+                before submitting this grade sheet to the Adviser.
+            @endif
         </p>
 
         <form
             method="POST"
             action="{{ route('grades.submit', $gradeSheet) }}"
-            onsubmit="return confirm('Are you sure you want to submit this grade sheet?');"
+            onsubmit="return confirm('Are you sure you want to submit these grades to the Adviser?');"
         >
             @csrf
 
             <button type="submit" class="btn btn-success">
-                Submit to Adviser
+                {{ $gradeSheet->status === 'APPROVED' ? 'Submit Additional Grades to Adviser' : 'Submit to Adviser' }}
             </button>
         </form>
 
